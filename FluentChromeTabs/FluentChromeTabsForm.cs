@@ -313,11 +313,62 @@ namespace FluentChromeTabs
         public string MaximizeToolTip { get; set; } = "Maximize";
         public string RestoreToolTip { get; set; } = "Restore";
         public string CloseToolTip { get; set; } = "Close";
+        public string FullscreenToolTip { get; set; } = "Full screen";
+
+        /// <summary>
+        /// Raised by the full-screen caption button (next to minimize). Unhandled, the form
+        /// toggles its own full screen (<see cref="ToggleFullscreen" />).
+        /// </summary>
+        public event EventHandler<System.ComponentModel.HandledEventArgs> FullscreenToggleRequested;
+
+        private FormWindowState _preFullscreenWindowState = FormWindowState.Normal;
+
+        /// <summary>Full screen: borderless, maximized, no tab strip.</summary>
+        public bool IsFullscreen
+        {
+            get { return FormBorderStyle == FormBorderStyle.None && WindowState == FormWindowState.Maximized; }
+        }
+
+        /// <summary>Enters or leaves full screen, restoring the earlier Normal/Maximized state on leave.</summary>
+        public void ToggleFullscreen()
+        {
+            if (IsFullscreen)
+            {
+                FormBorderStyle = FormBorderStyle.Sizable;
+                WindowState = _preFullscreenWindowState;
+                StripVisible = true;
+                return;
+            }
+
+            _preFullscreenWindowState = WindowState == FormWindowState.Minimized ? FormWindowState.Normal : WindowState;
+            StripVisible = false;
+
+            // Must be Normal before dropping the border, else Maximized again does nothing
+            if (WindowState == FormWindowState.Maximized)
+            {
+                WindowState = FormWindowState.Normal;
+            }
+
+            FormBorderStyle = FormBorderStyle.None;
+            WindowState = FormWindowState.Maximized;
+        }
+
+        private void RequestFullscreenToggle()
+        {
+            System.ComponentModel.HandledEventArgs args = new System.ComponentModel.HandledEventArgs(false);
+            FullscreenToggleRequested?.Invoke(this, args);
+
+            if (!args.Handled)
+            {
+                ToggleFullscreen();
+            }
+        }
 
         private string CaptionButtonToolTip(int htCode)
         {
             if (htCode == NativeMethods.HTCLOSE) return CloseToolTip;
             if (htCode == NativeMethods.HTMINBUTTON) return MinimizeToolTip;
+            if (htCode == NativeMethods.HTHELP) return FullscreenToolTip;
             if (htCode == NativeMethods.HTMAXBUTTON) return NativeMethods.IsZoomed(Handle) ? RestoreToolTip : MaximizeToolTip;
             return null;
         }
@@ -1555,7 +1606,7 @@ namespace FluentChromeTabs
                     + Dpi(8);
 
                 int regions = _splitStrip ? 2 : 1;
-                int chrome = 3 * CaptionButtonWidthPx + Dpi(8)
+                int chrome = 4 * CaptionButtonWidthPx + Dpi(8)
                     + (HasWindowIcon ? WindowIconSizePx + Dpi(10) : 0);
 
                 return regions * perRegion + chrome;
@@ -1592,7 +1643,7 @@ namespace FluentChromeTabs
         {
             return _splitStrip && group == 0
                 ? DividerXPx - Dpi(8)
-                : ClientSize.Width - (3 * CaptionButtonWidthPx + Dpi(8));
+                : ClientSize.Width - (4 * CaptionButtonWidthPx + Dpi(8));
         }
 
         /// <summary>Slot for a region's tab-list dropdown button, before its tabs.</summary>
@@ -2154,14 +2205,14 @@ namespace FluentChromeTabs
 
         private Rectangle CaptionButtonRect(int htCode)
         {
-            int slotFromRight = htCode == NativeMethods.HTCLOSE ? 1 : htCode == NativeMethods.HTMAXBUTTON ? 2 : 3;
+            int slotFromRight = htCode == NativeMethods.HTCLOSE ? 1 : htCode == NativeMethods.HTMAXBUTTON ? 2 : htCode == NativeMethods.HTMINBUTTON ? 3 : 4;
             return new Rectangle(ClientSize.Width - slotFromRight * CaptionButtonWidthPx, 0, CaptionButtonWidthPx, CaptionButtonHeightPx);
         }
 
         /// <summary>Left edge of the min/max/close cluster — the right bound for all strip content.</summary>
         private int CaptionButtonsLeftPx
         {
-            get { return ClientSize.Width - 3 * CaptionButtonWidthPx; }
+            get { return ClientSize.Width - 4 * CaptionButtonWidthPx; }
         }
 
         /// <summary>Right bound for painted tab text — kept clear of the caption buttons, since

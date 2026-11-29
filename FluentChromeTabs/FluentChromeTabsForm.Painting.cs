@@ -242,6 +242,7 @@ namespace FluentChromeTabs
                 }
             }
 
+            DrawCaptionButton(g, NativeMethods.HTHELP);
             DrawCaptionButton(g, NativeMethods.HTMINBUTTON);
             DrawCaptionButton(g, NativeMethods.HTMAXBUTTON);
             DrawCaptionButton(g, NativeMethods.HTCLOSE);
@@ -584,6 +585,18 @@ namespace FluentChromeTabs
                     case NativeMethods.HTMINBUTTON:
                         g.DrawLine(pen, cx - 5f * s, cy, cx + 5f * s, cy);
                         break;
+
+                    case NativeMethods.HTHELP:
+                    {
+                        // Full screen: four corner brackets
+                        float e = 5f * s;
+                        float a = 2.5f * s;
+                        g.DrawLines(pen, new[] { new PointF(cx - e, cy - e + a), new PointF(cx - e, cy - e), new PointF(cx - e + a, cy - e) });
+                        g.DrawLines(pen, new[] { new PointF(cx + e - a, cy - e), new PointF(cx + e, cy - e), new PointF(cx + e, cy - e + a) });
+                        g.DrawLines(pen, new[] { new PointF(cx - e, cy + e - a), new PointF(cx - e, cy + e), new PointF(cx - e + a, cy + e) });
+                        g.DrawLines(pen, new[] { new PointF(cx + e - a, cy + e), new PointF(cx + e, cy + e), new PointF(cx + e, cy + e - a) });
+                        break;
+                    }
 
                     case NativeMethods.HTMAXBUTTON:
                         if (NativeMethods.IsZoomed(Handle))

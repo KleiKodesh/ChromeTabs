@@ -27,6 +27,9 @@ namespace FluentChromeTabs
         internal const int HTMAXBUTTON = 9;
         internal const int HTTOP = 12;
         internal const int HTCLOSE = 20;
+        // The full-screen caption button reuses the (unused) help-button code: a real caption
+        // code, so the same non-client hover/press/click path as min/max/close handles it.
+        internal const int HTHELP = 21;
 
         internal const int SM_CYSIZEFRAME = 33;
         internal const int SM_CXPADDEDBORDER = 92;

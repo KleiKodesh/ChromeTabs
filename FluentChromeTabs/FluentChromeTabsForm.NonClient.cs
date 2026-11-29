@@ -205,6 +205,10 @@ namespace FluentChromeTabs
                             {
                                 m.Result = new IntPtr(NativeMethods.HTMINBUTTON);
                             }
+                            else if (CaptionButtonRect(NativeMethods.HTHELP).Contains(p))
+                            {
+                                m.Result = new IntPtr(NativeMethods.HTHELP);
+                            }
                             else if (HitTab(p) < 0 && !HitsStripButton(p) && !(SplitStrip && DividerHitRect.Contains(p)))
                             {
                                 // Empty strip drags the window and double-click maximizes, both natively
@@ -219,7 +223,7 @@ namespace FluentChromeTabs
                 case NativeMethods.WM_NCMOUSEMOVE:
                 {
                     int hit = (int) m.WParam;
-                    bool overButton = hit == NativeMethods.HTMINBUTTON || hit == NativeMethods.HTMAXBUTTON || hit == NativeMethods.HTCLOSE;
+                    bool overButton = hit == NativeMethods.HTMINBUTTON || hit == NativeMethods.HTMAXBUTTON || hit == NativeMethods.HTCLOSE || hit == NativeMethods.HTHELP;
 
                     SetHotCaptionButton(overButton ? hit : 0);
 
@@ -262,7 +266,7 @@ namespace FluentChromeTabs
                 {
                     int hit = (int) m.WParam;
 
-                    if (hit == NativeMethods.HTMINBUTTON || hit == NativeMethods.HTMAXBUTTON || hit == NativeMethods.HTCLOSE)
+                    if (hit == NativeMethods.HTMINBUTTON || hit == NativeMethods.HTMAXBUTTON || hit == NativeMethods.HTCLOSE || hit == NativeMethods.HTHELP)
                     {
                         // Handled here so DefWindowProc doesn't paint classic-theme buttons over the strip
                         _pressedCaptionButton = hit;
@@ -294,6 +298,10 @@ namespace FluentChromeTabs
 
                                 case NativeMethods.HTMINBUTTON:
                                     WindowState = FormWindowState.Minimized;
+                                    break;
+
+                                case NativeMethods.HTHELP:
+                                    RequestFullscreenToggle();
                                     break;
 
                                 case NativeMethods.HTMAXBUTTON:
