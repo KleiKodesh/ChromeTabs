@@ -150,7 +150,7 @@ namespace FluentChromeTabs
             PictureCleanupHooked.Remove(window);
             if (KeptPictures.TryGetValue(window, out Bitmap kept)) { kept.Dispose(); KeptPictures.Remove(window); }
             string file = PictureFile(window);
-            if (file != null) try { System.IO.File.Delete(file); } catch (Exception) { }
+            if (file != null) try { System.IO.File.Delete(file); } catch (Exception swallowed) { ChromeTabsHandledErrors.Report("ScreenDocking.GroupTaskbar.ForgetPicture", swallowed); }
             PictureIds.Remove(window);
         }
 

@@ -93,7 +93,7 @@ namespace FluentChromeTabs
         private static async void ShowPicture(TabDragGhost ghost, Task<Image> picture)
         {
             Image image = null;
-            try { image = await picture; } catch (Exception) { }
+            try { image = await picture; } catch (Exception swallowed) { ChromeTabsHandledErrors.Report("ScreenDocking.TabDrag.ShowPicture", swallowed); }
             if (image != null && !ghost.IsDisposed) ghost.SetPicture(image);
         }
 
