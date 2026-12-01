@@ -1849,18 +1849,18 @@ namespace FluentChromeTabs
             }
         }
 
-        /// <summary>
-        /// Group position a tab dropped at <paramref name="xPx" /> should take: the first
-        /// tab whose midpoint the point has passed. Walked rather than divided by a slot
-        /// size, because the active tab is wider than the rest, so a uniform division
-        /// drifts by that difference for every position after it.
-        /// </summary>
         /// <summary>Where a tab dropped at <paramref name="screenPoint" /> would land among this strip's tabs.</summary>
         public int DropIndexAtScreenPoint(Point screenPoint)
         {
             return DropIndexAtPx(0, PointToClient(screenPoint).X);
         }
 
+        /// <summary>
+        /// Group position a tab dropped at <paramref name="xPx" /> should take: the first
+        /// tab whose midpoint the point has passed. Walked rather than divided by a slot
+        /// size, because the active tab is wider than the rest, so a uniform division
+        /// drifts by that difference for every position after it.
+        /// </summary>
         private int DropIndexAtPx(int group, int xPx)
         {
             int left = GroupTabsClipRect(group).Left - ScrollOffsetPx(group);
