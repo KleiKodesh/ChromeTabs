@@ -971,6 +971,7 @@ namespace FluentChromeTabs
 
         internal void InvalidateStrip()
         {
+            _layoutVersion++;
             if (IsHandleCreated)
             {
                 Invalidate(new Rectangle(0, 0, ClientSize.Width, StripHeightPx));
@@ -1702,36 +1703,101 @@ namespace FluentChromeTabs
             return new Rectangle(left, tabTop, Math.Max(0, right - left), TabHeightPx);
         }
 
-        private int GroupTabCount(int group)
-        {
-            int count = 0;
+        // ── Layout cache ──────────────────────────────────────────────────────────
+        // Tab widths, offsets and counts are computed once per change and read in O(1) by
+        // paint, hit-testing and dragging. It is rebuilt when the tab set or any tab
+        // property changes (_layoutVersion, bumped by InvalidateStrip), or when one of the
+        // geometry inputs below differs from the last build.
 
-            for (int i = 0; i < _tabs.Count; i++)
+        private int _layoutVersion;
+        private bool _layoutBuilt;
+        private int _lkVersion, _lkWidth, _lkDpi, _lkDividerX, _lkFlags, _lkSelected, _lkCount;
+        private readonly int[] _groupCount = new int[2];
+        private readonly int[] _groupBaseWidth = new int[2];
+        private readonly int[][] _groupPrefix = new int[2][];
+        private int[] _tabPosition = new int[0];
+
+        private void EnsureLayout()
+        {
+            int flags = (_splitStrip ? 1 : 0) | (_showTabListButton ? 2 : 0) | (ShowNewTabButton ? 4 : 0)
+                | (HasWindowIcon ? 8 : 0);
+            int dpi = EffectiveDpi;
+            int width = ClientSize.Width;
+            int dividerX = _splitStrip ? DividerXPx : 0;
+
+            if (_layoutBuilt && _lkVersion == _layoutVersion && _lkWidth == width && _lkDpi == dpi
+                && _lkDividerX == dividerX && _lkFlags == flags && _lkSelected == _selectedIndex
+                && _lkCount == _tabs.Count)
             {
-                if (GroupOf(_tabs[i]) == group)
+                return;
+            }
+
+            _lkVersion = _layoutVersion;
+            _lkWidth = width;
+            _lkDpi = dpi;
+            _lkDividerX = dividerX;
+            _lkFlags = flags;
+            _lkSelected = _selectedIndex;
+            _lkCount = _tabs.Count;
+
+            int total = _tabs.Count;
+            _groupCount[0] = 0;
+            _groupCount[1] = 0;
+            if (_tabPosition.Length != total)
+            {
+                _tabPosition = new int[total];
+            }
+
+            for (int i = 0; i < total; i++)
+            {
+                int g = GroupOf(_tabs[i]);
+                _tabPosition[i] = _groupCount[g]++;
+            }
+
+            for (int g = 0; g < 2; g++)
+            {
+                int count = _groupCount[g];
+                _groupBaseWidth[g] = ComputeBaseTabWidthPx(g, count);
+                int[] prefix = _groupPrefix[g];
+                if (prefix == null || prefix.Length != count + 1)
                 {
-                    count++;
+                    prefix = new int[count + 1];
+                    _groupPrefix[g] = prefix;
+                }
+
+                int baseWidth = _groupBaseWidth[g];
+                int offset = 0;
+                int seen = 0;
+                prefix[0] = 0;
+                for (int i = 0; i < total; i++)
+                {
+                    if (GroupOf(_tabs[i]) != g)
+                    {
+                        continue;
+                    }
+
+                    int w = IsActiveTab(i) && _tabs[i].CanClose && baseWidth < MinTabWidthWithClosePx
+                        ? MinTabWidthWithClosePx
+                        : baseWidth;
+                    offset += w + TabGapPx;
+                    prefix[++seen] = offset;
                 }
             }
 
-            return count;
+            _layoutBuilt = true;
+        }
+
+        private int GroupTabCount(int group)
+        {
+            EnsureLayout();
+            return group == 0 || group == 1 ? _groupCount[group] : 0;
         }
 
         /// <summary>Position of the tab at <paramref name="index" /> within its own region.</summary>
         private int GroupPosition(int index)
         {
-            int group = GroupOf(_tabs[index]);
-            int position = 0;
-
-            for (int i = 0; i < index; i++)
-            {
-                if (GroupOf(_tabs[i]) == group)
-                {
-                    position++;
-                }
-            }
-
-            return position;
+            EnsureLayout();
+            return _tabPosition[index];
         }
 
         /// <summary>Global index of the region member at position <paramref name="position" />.</summary>
@@ -1757,8 +1823,12 @@ namespace FluentChromeTabs
 
         private int TabWidthPx(int group)
         {
-            int count = GroupTabCount(group);
+            EnsureLayout();
+            return _groupBaseWidth[group == 1 ? 1 : 0];
+        }
 
+        private int ComputeBaseTabWidthPx(int group, int count)
+        {
             if (count == 0)
             {
                 return Dpi(225);
@@ -1791,11 +1861,10 @@ namespace FluentChromeTabs
         /// </summary>
         private int TabWidthPx(int index, int group)
         {
-            int width = TabWidthPx(group);
-
-            return IsActiveTab(index) && _tabs[index].CanClose && width < MinTabWidthWithClosePx
-                ? MinTabWidthWithClosePx
-                : width;
+            EnsureLayout();
+            int g = GroupOf(_tabs[index]);
+            int pos = _tabPosition[index];
+            return _groupPrefix[g][pos + 1] - _groupPrefix[g][pos] - TabGapPx;
         }
 
         /// <summary>
@@ -1900,22 +1969,8 @@ namespace FluentChromeTabs
         /// </summary>
         private int TabOffsetPx(int index, int group)
         {
-            int position = GroupPosition(index);
-            int offset = 0;
-            int seen = 0;
-
-            for (int i = 0; i < _tabs.Count && seen < position; i++)
-            {
-                if (GroupOf(_tabs[i]) != group)
-                {
-                    continue;
-                }
-
-                offset += TabWidthPx(i, group) + TabGapPx;
-                seen++;
-            }
-
-            return offset;
+            EnsureLayout();
+            return _groupPrefix[GroupOf(_tabs[index])][_tabPosition[index]];
         }
 
         // ── Overflow scrolling ────────────────────────────────────────────────────
@@ -1930,24 +1985,10 @@ namespace FluentChromeTabs
         /// <summary>Total width the group's tabs want, ignoring the region's limit.</summary>
         private int GroupContentWidthPx(int group)
         {
-            int count = GroupTabCount(group);
-            if (count == 0)
-            {
-                return 0;
-            }
-
-            // Summed per tab: the active one may be wider than the shared width.
-            int total = 0;
-
-            for (int i = 0; i < _tabs.Count; i++)
-            {
-                if (GroupOf(_tabs[i]) == group)
-                {
-                    total += TabWidthPx(i, group) + TabGapPx;
-                }
-            }
-
-            return total - TabGapPx;
+            EnsureLayout();
+            int g = group == 1 ? 1 : 0;
+            int count = _groupCount[g];
+            return count == 0 ? 0 : _groupPrefix[g][count] - TabGapPx;
         }
 
         /// <summary>How far the group can scroll before its last tab is flush right; 0 when it fits.</summary>

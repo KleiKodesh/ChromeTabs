@@ -542,14 +542,37 @@ namespace FluentChromeTabs
             return new Size(width, height);
         }
 
+        // Row tops (without scroll) computed once, reused by paint and hit-testing. Rows are only
+        // ever added while building and removed one at a time, so the row count plus the scale
+        // tell when it is stale.
+        private int[] _rowTops = new int[0];
+        private int _rowTopsCount = -1;
+        private int _rowTopsScale;
+
+        private int RowTopUnscrolled(int index)
+        {
+            int scale = S(1000);
+            if (_rowTopsCount != _rows.Count || _rowTopsScale != scale)
+            {
+                _rowTops = new int[_rows.Count + 1];
+                int y = PadY;
+                for (int i = 0; i < _rows.Count; i++)
+                {
+                    _rowTops[i] = y;
+                    y += RowHeight(_rows[i].Kind);
+                }
+
+                _rowTops[_rows.Count] = y;
+                _rowTopsCount = _rows.Count;
+                _rowTopsScale = scale;
+            }
+
+            return _rowTops[index];
+        }
+
         private Rectangle RowRect(int index)
         {
-            int y = PadY - _scrollY;
-
-            for (int i = 0; i < index; i++)
-            {
-                y += RowHeight(_rows[i].Kind);
-            }
+            int y = RowTopUnscrolled(index) - _scrollY;
 
             return new Rectangle(PadX, y, ClientSize.Width - PadX * 2, RowHeight(_rows[index].Kind));
         }

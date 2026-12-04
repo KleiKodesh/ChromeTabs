@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -254,6 +255,34 @@ namespace FluentChromeTabs
             return _windowActive ? color : Palette.Blend(color, _palette.Strip, 0.4);
         }
 
+        // Measured title widths, kept while the font, DPI and text flags stay the same.
+        // A title's width does not change between paints, and measuring is GDI work.
+        private readonly Dictionary<string, int> _titleWidthCache = new Dictionary<string, int>();
+        private Font _titleWidthFont;
+        private int _titleWidthDpi;
+        private TextFormatFlags _titleWidthFlags;
+
+        private int TitleWidthPx(Graphics g, string title, TextFormatFlags flags)
+        {
+            if (!ReferenceEquals(_titleWidthFont, Font) || _titleWidthDpi != EffectiveDpi || _titleWidthFlags != flags
+                || _titleWidthCache.Count > 512)
+            {
+                _titleWidthCache.Clear();
+                _titleWidthFont = Font;
+                _titleWidthDpi = EffectiveDpi;
+                _titleWidthFlags = flags;
+            }
+
+            int width;
+            if (!_titleWidthCache.TryGetValue(title, out width))
+            {
+                width = TextRenderer.MeasureText(g, title, Font, Size.Empty, flags).Width;
+                _titleWidthCache[title] = width;
+            }
+
+            return width;
+        }
+
         private void DrawTab(Graphics g, int index, Rectangle rect)
         {
             // Highlighted marks a split region's own active tab (each region shows one)
@@ -331,7 +360,7 @@ namespace FluentChromeTabs
             {
                 // Text runs under the X only when it doesn't fit before it; otherwise stop at the X.
                 int beforeClose = Math.Max(0, Math.Min(close.Left, textRight) - textLeft);
-                textUnderClose = TextRenderer.MeasureText(g, tab.Title, Font, Size.Empty, textFlags).Width > beforeClose;
+                textUnderClose = TitleWidthPx(g, tab.Title, textFlags) > beforeClose;
                 if (!textUnderClose)
                     textRect.Width = beforeClose;
             }
@@ -688,15 +717,44 @@ namespace FluentChromeTabs
                 || overTabList != _hoverTabListGroup || overDivider != _hoverDivider
                 || overChevron != _hoverScrollChevron)
             {
+                // Only the tab under the pointer changed (the common case while sweeping over
+                // the strip): repaint just the old and new tab, not the whole strip. Hover
+                // never changes the layout, so the layout cache is left alone as well.
+                bool onlyTabChanged = overNewTab == _hoverNewTabGroup && overTabList == _hoverTabListGroup
+                    && overDivider == _hoverDivider && overChevron == _hoverScrollChevron;
+                int previousTab = _hoverTab;
+
                 _hoverTab = tab;
                 _hoverTabClose = overClose;
                 _hoverNewTabGroup = overNewTab;
                 _hoverTabListGroup = overTabList;
                 _hoverDivider = overDivider;
                 _hoverScrollChevron = overChevron;
-                InvalidateStrip();
+
+                if (onlyTabChanged && !ReflowAnimating && !ScrollGliding)
+                {
+                    InvalidateTabRect(previousTab);
+                    InvalidateTabRect(tab);
+                }
+                else
+                {
+                    InvalidateStrip();
+                }
+
                 UpdateToolTip();
             }
+        }
+
+        private void InvalidateTabRect(int index)
+        {
+            if (!IsHandleCreated || index < 0 || index >= _tabs.Count)
+            {
+                return;
+            }
+
+            Rectangle rect = TabRect(index);
+            rect.Inflate(Dpi(6), Dpi(6));
+            Invalidate(rect);
         }
 
         private void ClearHoverState()

@@ -86,7 +86,15 @@ namespace FluentChromeTabs
             {
                 _window = window;
                 AssignHandle(window.Handle);
-                window.HandleDestroyed += (s, e) => ReleaseHandle();
+                window.HandleDestroyed += OnHandleDestroyed;
+            }
+
+            // Removes itself: a new hook is made for every handle the window gets, so a
+            // handler left behind would pile up (and keep each old hook alive).
+            private void OnHandleDestroyed(object sender, EventArgs e)
+            {
+                _window.HandleDestroyed -= OnHandleDestroyed;
+                ReleaseHandle();
             }
 
             protected override void WndProc(ref Message m)
