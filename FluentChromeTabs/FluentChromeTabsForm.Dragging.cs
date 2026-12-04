@@ -389,7 +389,11 @@ namespace FluentChromeTabs
             // Resolved against real tab positions rather than a uniform slot: widths vary,
             // so dividing by one slot size drifts past the widened tab. The card's midpoint
             // is what decides, matching how the drop reads visually.
-            int target = DropIndexAtPx(group, _dragVisualX + TabWidthPx(_dragIndex, group) / 2);
+            // Pushed against the strip's left edge, the widened dragged card's midpoint still sits
+            // right of the first neighbour's midpoint, so the first slot could never be reached
+            // (2nd tab onto the 1st). At the edge the probe is the edge itself.
+            int probeX = _dragVisualX <= tabsLeft ? tabsLeft : _dragVisualX + TabWidthPx(_dragIndex, group) / 2;
+            int target = DropIndexAtPx(group, probeX);
             target = Math.Max(0, Math.Min(target, count - 1));
 
             if (target != GroupPosition(_dragIndex))
