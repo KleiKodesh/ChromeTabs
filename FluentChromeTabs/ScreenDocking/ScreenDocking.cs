@@ -69,6 +69,10 @@ namespace FluentChromeTabs
         private static void Join(Form window)
         {
             window.Activated += (s, e) => KeepUpperBelowLower(window);
+            // A new handle, or a window shown again, gets its taskbar button back from Windows:
+            // a group member loses it again (ScreenDocking.GroupTaskbar.cs).
+            window.HandleCreated += (s, e) => UpdateMemberTaskbarButtons();
+            window.VisibleChanged += (s, e) => { if (window.Visible) UpdateMemberTaskbarButtons(); };
             window.FormClosed += (s, e) =>
             {
                 Forget(window);
