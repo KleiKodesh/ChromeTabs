@@ -314,6 +314,89 @@ namespace FluentChromeTabs
         public string RestoreToolTip { get; set; } = "Restore";
         public string CloseToolTip { get; set; } = "Close";
         public string FullscreenToolTip { get; set; } = "Full screen";
+        public string MoreWindowCommandsToolTip { get; set; } = "More";
+        public string CloseAllWindowsMenuText { get; set; } = "Close all windows";
+
+        private bool _compactCaption;
+
+        /// <summary>
+        /// Docked beside other windows (set by <see cref="ScreenDocking"/>): only close stays
+        /// in the title bar; minimize, maximize and full screen move into a "more" menu.
+        /// </summary>
+        public bool CompactCaption
+        {
+            get { return _compactCaption; }
+            set
+            {
+                if (_compactCaption == value) return;
+                _compactCaption = value;
+                _hotCaptionButton = 0;
+                _pressedCaptionButton = 0;
+                InvalidateStrip(); // tab widths and rects follow from CaptionSlotCount
+            }
+        }
+
+        /// <summary>
+        /// Raised by "Close all windows" in the compact caption's menu (offered only when handled):
+        /// the host closes the app so the next start restores every window.
+        /// </summary>
+        public event EventHandler CloseAllWindowsRequested;
+
+        /// <summary>The caption slots in use: close + more when compact, else full screen, minimize, maximize, close.</summary>
+        private int CaptionSlotCount
+        {
+            get { return _compactCaption ? 2 : 4; }
+        }
+
+        private void ShowCaptionMenu()
+        {
+            List<TabListSection> sections = new List<TabListSection>();
+            TabListSection window = new TabListSection(null);
+            window.Items.Add(new TabListItem(MinimizeToolTip, false, () => WindowState = FormWindowState.Minimized));
+            bool zoomed = NativeMethods.IsZoomed(Handle);
+            window.Items.Add(new TabListItem(zoomed ? RestoreToolTip : MaximizeToolTip, false,
+                () => WindowState = NativeMethods.IsZoomed(Handle) ? FormWindowState.Normal : FormWindowState.Maximized));
+            window.Items.Add(new TabListItem(FullscreenToolTip, false, RequestFullscreenToggle));
+            sections.Add(window);
+
+            if (CloseAllWindowsRequested != null)
+            {
+                TabListSection all = new TabListSection(null);
+                all.Items.Add(new TabListItem(CloseAllWindowsMenuText, false, () => CloseAllWindowsRequested?.Invoke(this, EventArgs.Empty)));
+                sections.Add(all);
+            }
+
+            if (IsTabListOpen) _tabListDropDown.Close();
+            if (IsTabContextMenuOpen) _tabContextMenu.Close();
+            HideStripToolTip();
+
+            TabListDropDown menu = new TabListDropDown(this, sections);
+            _tabContextMenu = menu;
+            menu.FormClosed += (s, e) =>
+            {
+                _tabContextMenu = null;
+                UpdateToolTip();
+                BeginInvoke(new Action(menu.Dispose));
+            };
+
+            // Hangs right under the button, its outer edge in line with the button's (the window's
+            // edge side), and never leaves the screen the button is on. The button's screen
+            // rectangle comes from both corners: a mirrored window maps client x the other way.
+            Rectangle button = CaptionButtonRect(NativeMethods.HTHELP);
+            Point a = PointToScreen(new Point(button.Left, button.Top));
+            Point b = PointToScreen(new Point(button.Right, button.Bottom));
+            Rectangle onScreen = Rectangle.FromLTRB(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Max(a.X, b.X), Math.Max(a.Y, b.Y));
+            Rectangle workArea = Screen.FromRectangle(onScreen).WorkingArea;
+            // Which window edge the button sits on, as seen on screen (mirroring flags aside).
+            bool buttonOnLeft = onScreen.Left + onScreen.Width / 2 < Bounds.Left + Bounds.Width / 2;
+            int x = buttonOnLeft ? onScreen.Left : onScreen.Right - menu.Width;
+            x = Math.Max(workArea.Left, Math.Min(x, workArea.Right - menu.Width));
+            int y = onScreen.Bottom;
+            if (y + menu.Height > workArea.Bottom) y = Math.Max(workArea.Top, onScreen.Top - menu.Height);
+            y = Math.Max(workArea.Top, Math.Min(y, workArea.Bottom - menu.Height));
+            menu.Location = new Point(x, y);
+            menu.Show(this);
+        }
 
         /// <summary>
         /// Raised by the full-screen caption button (next to minimize). Unhandled, the form
@@ -368,7 +451,7 @@ namespace FluentChromeTabs
         {
             if (htCode == NativeMethods.HTCLOSE) return CloseToolTip;
             if (htCode == NativeMethods.HTMINBUTTON) return MinimizeToolTip;
-            if (htCode == NativeMethods.HTHELP) return FullscreenToolTip;
+            if (htCode == NativeMethods.HTHELP) return _compactCaption ? MoreWindowCommandsToolTip : FullscreenToolTip;
             if (htCode == NativeMethods.HTMAXBUTTON) return NativeMethods.IsZoomed(Handle) ? RestoreToolTip : MaximizeToolTip;
             return null;
         }
@@ -1607,7 +1690,7 @@ namespace FluentChromeTabs
                     + Dpi(8);
 
                 int regions = _splitStrip ? 2 : 1;
-                int chrome = 4 * CaptionButtonWidthPx + Dpi(8)
+                int chrome = CaptionSlotCount * CaptionButtonWidthPx + Dpi(8)
                     + (HasWindowIcon ? WindowIconSizePx + Dpi(10) : 0);
 
                 return regions * perRegion + chrome;
@@ -1644,7 +1727,7 @@ namespace FluentChromeTabs
         {
             return _splitStrip && group == 0
                 ? DividerXPx - Dpi(8)
-                : ClientSize.Width - (4 * CaptionButtonWidthPx + Dpi(8));
+                : ClientSize.Width - (CaptionSlotCount * CaptionButtonWidthPx + Dpi(8));
         }
 
         /// <summary>Slot for a region's tab-list dropdown button, before its tabs.</summary>
@@ -2246,14 +2329,24 @@ namespace FluentChromeTabs
 
         private Rectangle CaptionButtonRect(int htCode)
         {
-            int slotFromRight = htCode == NativeMethods.HTCLOSE ? 1 : htCode == NativeMethods.HTMAXBUTTON ? 2 : htCode == NativeMethods.HTMINBUTTON ? 3 : 4;
+            int slotFromRight;
+            if (_compactCaption)
+            {
+                // Close, then the "more" button (HTHELP); minimize and maximize live in its menu.
+                if (htCode == NativeMethods.HTMINBUTTON || htCode == NativeMethods.HTMAXBUTTON) return Rectangle.Empty;
+                slotFromRight = htCode == NativeMethods.HTCLOSE ? 1 : 2;
+            }
+            else
+            {
+                slotFromRight = htCode == NativeMethods.HTCLOSE ? 1 : htCode == NativeMethods.HTMAXBUTTON ? 2 : htCode == NativeMethods.HTMINBUTTON ? 3 : 4;
+            }
             return new Rectangle(ClientSize.Width - slotFromRight * CaptionButtonWidthPx, 0, CaptionButtonWidthPx, CaptionButtonHeightPx);
         }
 
         /// <summary>Left edge of the min/max/close cluster — the right bound for all strip content.</summary>
         private int CaptionButtonsLeftPx
         {
-            get { return ClientSize.Width - 4 * CaptionButtonWidthPx; }
+            get { return ClientSize.Width - CaptionSlotCount * CaptionButtonWidthPx; }
         }
 
         /// <summary>Right bound for painted tab text — kept clear of the caption buttons, since

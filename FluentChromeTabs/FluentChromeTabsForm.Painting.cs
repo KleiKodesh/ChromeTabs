@@ -580,6 +580,7 @@ namespace FluentChromeTabs
         private void DrawCaptionButton(Graphics g, int htCode)
         {
             Rectangle rect = CaptionButtonRect(htCode);
+            if (rect.IsEmpty) return; // moved into the compact caption's menu
             bool hot = _hotCaptionButton == htCode;
             bool pressed = _pressedCaptionButton == htCode;
             bool isClose = htCode == NativeMethods.HTCLOSE;
@@ -614,6 +615,16 @@ namespace FluentChromeTabs
                     case NativeMethods.HTMINBUTTON:
                         g.DrawLine(pen, cx - 5f * s, cy, cx + 5f * s, cy);
                         break;
+
+                    case NativeMethods.HTHELP when _compactCaption:
+                    {
+                        // More: three dots
+                        float r = 1.1f * s;
+                        using (SolidBrush dot = new SolidBrush(glyphColor))
+                            for (int i = -1; i <= 1; i++)
+                                g.FillEllipse(dot, cx + i * 4.5f * s - r, cy - r, 2 * r, 2 * r);
+                        break;
+                    }
 
                     case NativeMethods.HTHELP:
                     {

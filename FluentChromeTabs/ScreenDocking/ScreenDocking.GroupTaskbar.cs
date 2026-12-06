@@ -27,6 +27,24 @@ namespace FluentChromeTabs
         // The stand-in of each group (by screen).
         private static readonly Dictionary<string, GroupStandIn> StandIns = new Dictionary<string, GroupStandIn>();
 
+        /// <summary>A window docked beside another shows only close in its title bar; the rest go into its "more" menu.</summary>
+        private static void UpdateCompactCaptions()
+        {
+            var compact = new HashSet<Form>();
+            foreach (SnapGroup group in SnapGroups)
+            {
+                var docked = new List<Form>();
+                foreach (SnapSlot slot in group.Slots)
+                {
+                    if (slot.A != null && !slot.A.IsDisposed) docked.Add(slot.A);
+                    if (slot.B != null && !slot.B.IsDisposed) docked.Add(slot.B);
+                }
+                if (docked.Count >= 2) compact.UnionWith(docked);
+            }
+            foreach (Form window in AllAppWindows())
+                if (window is FluentChromeTabsForm tabs && !tabs.IsDisposed) tabs.CompactCaption = compact.Contains(tabs);
+        }
+
         // The windows of a group: docked now, or minimized from it (they come back to it).
         private static List<Form> MembersOf(SnapGroup group)
         {
@@ -44,6 +62,7 @@ namespace FluentChromeTabs
         /// <summary>Every group of two or more windows has its entry; one that broke up loses it. Called after each layout.</summary>
         private static void UpdateGroupTaskbarEntries()
         {
+            UpdateCompactCaptions();
             var wanted = new HashSet<string>();
             if (GroupTaskbarEntry)
             {

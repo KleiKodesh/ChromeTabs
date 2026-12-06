@@ -301,7 +301,8 @@ namespace FluentChromeTabs
                                     break;
 
                                 case NativeMethods.HTHELP:
-                                    RequestFullscreenToggle();
+                                    if (_compactCaption) ShowCaptionMenu();
+                                    else RequestFullscreenToggle();
                                     break;
 
                                 case NativeMethods.HTMAXBUTTON:
