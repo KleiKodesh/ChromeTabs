@@ -27,6 +27,91 @@ namespace FluentChromeTabs
         // The stand-in of each group (by screen).
         private static readonly Dictionary<string, GroupStandIn> StandIns = new Dictionary<string, GroupStandIn>();
 
+        /// <summary>
+        /// Raised when the group's taskbar entry is closed (its close in the taskbar preview or
+        /// menu): the host closes the whole app. Unhandled, the group's windows close.
+        /// </summary>
+        public static event EventHandler CloseAllRequested;
+
+        // Windows of a group whose own taskbar button is removed: the group's entry stands for them.
+        private static readonly HashSet<Form> HiddenTaskbarButtons = new HashSet<Form>();
+
+        /// <summary>The windows of a group of two or more have no taskbar button of their own; the others get theirs back.</summary>
+        private static void UpdateMemberTaskbarButtons()
+        {
+            var hide = new HashSet<Form>();
+            if (GroupTaskbarEntry)
+                foreach (SnapGroup group in SnapGroups)
+                {
+                    List<Form> members = MembersOf(group);
+                    if (members.Count >= 2) hide.UnionWith(members);
+                }
+            foreach (Form window in hide)
+                if (window.IsHandleCreated && !window.IsDisposed)
+                {
+                    TaskbarList.Delete(window.Handle);
+                    HiddenTaskbarButtons.Add(window);
+                }
+            foreach (Form window in HiddenTaskbarButtons.Where(w => !hide.Contains(w)).ToList())
+            {
+                HiddenTaskbarButtons.Remove(window);
+                if (window.IsHandleCreated && !window.IsDisposed && window.ShowInTaskbar) TaskbarList.Add(window.Handle);
+            }
+        }
+
+        private static void CloseGroupFromTaskbar(string screenName)
+        {
+            if (CloseAllRequested != null) { CloseAllRequested(null, EventArgs.Empty); return; }
+            SnapGroup group = SnapGroups.Find(g => g.ScreenName == screenName);
+            if (group == null) return;
+            foreach (Form w in MembersOf(group)) if (!w.IsDisposed) w.Close();
+        }
+
+        /// <summary>The shell's taskbar button list (ITaskbarList): a window's button removed or put back, the window untouched.</summary>
+        private static class TaskbarList
+        {
+            [ComImport, Guid("56FDF342-FD6D-11d0-958A-006097C9A090"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+            private interface ITaskbarList
+            {
+                void HrInit();
+                void AddTab(IntPtr hwnd);
+                void DeleteTab(IntPtr hwnd);
+                void ActivateTab(IntPtr hwnd);
+                void SetActiveAlt(IntPtr hwnd);
+            }
+
+            [ComImport, Guid("56FDF344-FD6D-11d0-958A-006097C9A090")]
+            private class TaskbarListClass { }
+
+            private static ITaskbarList _list;
+
+            private static ITaskbarList List
+            {
+                get
+                {
+                    if (_list == null)
+                    {
+                        var list = (ITaskbarList)new TaskbarListClass();
+                        list.HrInit();
+                        _list = list;
+                    }
+                    return _list;
+                }
+            }
+
+            public static void Delete(IntPtr hwnd)
+            {
+                try { List.DeleteTab(hwnd); }
+                catch (Exception ex) { ChromeTabsHandledErrors.Report("ScreenDocking.TaskbarList.Delete", ex); }
+            }
+
+            public static void Add(IntPtr hwnd)
+            {
+                try { List.AddTab(hwnd); }
+                catch (Exception ex) { ChromeTabsHandledErrors.Report("ScreenDocking.TaskbarList.Add", ex); }
+            }
+        }
+
         /// <summary>A window docked beside another shows only close in its title bar; the rest go into its "more" menu.</summary>
         private static void UpdateCompactCaptions()
         {
@@ -63,6 +148,7 @@ namespace FluentChromeTabs
         private static void UpdateGroupTaskbarEntries()
         {
             UpdateCompactCaptions();
+            UpdateMemberTaskbarButtons();
             var wanted = new HashSet<string>();
             if (GroupTaskbarEntry)
             {
@@ -291,6 +377,13 @@ namespace FluentChromeTabs
             protected override void WndProc(ref Message m)
             {
                 const int WM_DWMSENDICONICTHUMBNAIL = 0x0323, WM_DWMSENDICONICLIVEPREVIEWBITMAP = 0x0326;
+                const int WM_SYSCOMMAND = 0x0112, SC_CLOSE = 0xF060;
+                // Closed from the taskbar (preview's ×, button menu, Alt+F4 in Alt+Tab): the whole app goes.
+                if (m.Msg == WM_SYSCOMMAND && (m.WParam.ToInt64() & 0xFFF0) == SC_CLOSE)
+                {
+                    BeginInvoke(new Action(() => CloseGroupFromTaskbar(_screenName)));
+                    return;
+                }
                 if (m.Msg == WM_DWMSENDICONICTHUMBNAIL)
                 {
                     long lp = m.LParam.ToInt64();

@@ -36,6 +36,14 @@ namespace FluentChromeTabs
                 + " slotSplit=" + g.Slots[slot].Split.ToString("0.00") + " cell=" + RectOf(g, slot, part < 0 ? 0 : part);
         }
 
+        /// <summary>Minimizes every window of the app (docked ones come back to their places).</summary>
+        public static void MinimizeAll()
+        {
+            foreach (Form window in AllAppWindows())
+                if (!window.IsDisposed && window.Visible && window.WindowState != FormWindowState.Minimized)
+                    window.WindowState = FormWindowState.Minimized;
+        }
+
         /// <summary>How many screens hold a docked group.</summary>
         public static int GroupCount => SnapGroups.Count;
 

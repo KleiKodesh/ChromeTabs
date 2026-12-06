@@ -316,6 +316,7 @@ namespace FluentChromeTabs
         public string FullscreenToolTip { get; set; } = "Full screen";
         public string MoreWindowCommandsToolTip { get; set; } = "More";
         public string CloseAllWindowsMenuText { get; set; } = "Close all windows";
+        public string MinimizeAllWindowsMenuText { get; set; } = "Minimize all";
 
         private bool _compactCaption;
 
@@ -353,6 +354,7 @@ namespace FluentChromeTabs
             List<TabListSection> sections = new List<TabListSection>();
             TabListSection window = new TabListSection(null);
             window.Items.Add(new TabListItem(MinimizeToolTip, false, () => WindowState = FormWindowState.Minimized));
+            window.Items.Add(new TabListItem(MinimizeAllWindowsMenuText, false, ScreenDocking.MinimizeAll));
             bool zoomed = NativeMethods.IsZoomed(Handle);
             window.Items.Add(new TabListItem(zoomed ? RestoreToolTip : MaximizeToolTip, false,
                 () => WindowState = NativeMethods.IsZoomed(Handle) ? FormWindowState.Normal : FormWindowState.Maximized));
