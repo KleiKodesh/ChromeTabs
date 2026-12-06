@@ -185,6 +185,7 @@ namespace FluentChromeTabs
                 _stripVisible = value;
                 ClearHoverState();
                 UpdateMetrics();
+                UpdateContentRegions();
                 Invalidate();
             }
         }
@@ -333,6 +334,7 @@ namespace FluentChromeTabs
                 _compactCaption = value;
                 _hotCaptionButton = 0;
                 _pressedCaptionButton = 0;
+                UpdateContentRegions();
                 InvalidateStrip(); // tab widths and rects follow from CaptionSlotCount
             }
         }
@@ -2006,6 +2008,7 @@ namespace FluentChromeTabs
         /// <summary>Where a tab dropped at <paramref name="screenPoint" /> would land among this strip's tabs.</summary>
         public int DropIndexAtScreenPoint(Point screenPoint)
         {
+            if (PageStripActive) return PageDropIndexAt(screenPoint);
             return DropIndexAtPx(0, PointToClient(screenPoint).X);
         }
 
@@ -2380,7 +2383,7 @@ namespace FluentChromeTabs
 
         private void UpdateMetrics()
         {
-            Padding = _stripVisible ? new Padding(0, StripHeightPx, 0, 0) : Padding.Empty;
+            Padding = _stripVisible && !_pageDrawsStrip ? new Padding(0, StripHeightPx, 0, 0) : Padding.Empty;
         }
 
         #endregion
@@ -2470,6 +2473,7 @@ namespace FluentChromeTabs
         {
             base.OnResize(e);
             if (ScreenDockingAttached) ScreenDocking.OnDockedWindowResized(this);
+            UpdateContentRegions();
 
             // Narrowing the window shrinks the tabs and shortens the scrollable band, which
             // can leave the active tab parked outside it — the user drags the edge in and
@@ -2588,6 +2592,7 @@ namespace FluentChromeTabs
 
             _effectiveDpi = 0;
             UpdateMetrics();
+            UpdateContentRegions();
             Invalidate();
         }
 
@@ -2646,6 +2651,12 @@ namespace FluentChromeTabs
             // the key, so this is also the path taken when a hosted control (e.g. a
             // WebView) has focus and would otherwise handle Ctrl+Tab itself — routing both
             // here keeps the gesture identical wherever focus happens to be.
+            // The page draws the strip: its own tab list takes Ctrl+Tab (the key goes on to it).
+            if (PageStripActive && (keyData == (Keys.Control | Keys.Tab) || keyData == (Keys.Control | Keys.Shift | Keys.Tab)))
+            {
+                return base.ProcessCmdKey(ref msg, keyData);
+            }
+
             if (keyData == (Keys.Control | Keys.Tab))
             {
                 ShowTabListMenu(SelectedTabGroup, 1);

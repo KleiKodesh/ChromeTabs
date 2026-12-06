@@ -67,6 +67,7 @@ namespace FluentChromeTabs
             if (m.Msg == NativeMethods.WM_SIZE)
             {
                 int sizeType = m.WParam.ToInt32();
+                if (_pageDrawsStrip) BeginInvoke(new Action(UpdateContentRegions));
                 if (sizeType == NativeMethods.SIZE_MINIMIZED)
                 {
                     _boundsBeforeMinimize = RestoreBounds;
@@ -109,7 +110,7 @@ namespace FluentChromeTabs
 
                     // WM_GETMINMAXINFO arrives before the handle has been sized, when ClientSize is
                     // still empty and the frame delta below would be meaningless.
-                    if (StripVisible && _minVisibleTabs > 0 && IsHandleCreated && ClientSize.Width > 0)
+                    if (StripVisible && !_pageDrawsStrip && _minVisibleTabs > 0 && IsHandleCreated && ClientSize.Width > 0)
                     {
                         NativeMethods.MINMAXINFO info =
                             (NativeMethods.MINMAXINFO) Marshal.PtrToStructure(m.LParam, typeof(NativeMethods.MINMAXINFO));
@@ -186,7 +187,7 @@ namespace FluentChromeTabs
                     {
                         Point p = PointToClient(ScreenPointFromLParam(m.LParam));
 
-                        if (!NativeMethods.IsZoomed(Handle) && p.Y < ResizeBorderHeight())
+                        if (!NativeMethods.IsZoomed(Handle) && p.Y < (PageStripActive ? TopResizeBandPx : ResizeBorderHeight()))
                         {
                             m.Result = new IntPtr(NativeMethods.HTTOP);
                         }
@@ -209,7 +210,7 @@ namespace FluentChromeTabs
                             {
                                 m.Result = new IntPtr(NativeMethods.HTHELP);
                             }
-                            else if (HitTab(p) < 0 && !HitsStripButton(p) && !(SplitStrip && DividerHitRect.Contains(p)))
+                            else if (!_pageDrawsStrip && HitTab(p) < 0 && !HitsStripButton(p) && !(SplitStrip && DividerHitRect.Contains(p)))
                             {
                                 // Empty strip drags the window and double-click maximizes, both natively
                                 m.Result = new IntPtr(NativeMethods.HTCAPTION);
@@ -339,7 +340,7 @@ namespace FluentChromeTabs
                     // dragging is handled natively through HTCAPTION.
                     Point p = PointToClient(ScreenPointFromLParam(m.LParam));
 
-                    if (StripVisible && p.Y < StripHeightPx
+                    if (StripVisible && !_pageDrawsStrip && p.Y < StripHeightPx
                         && (HitTab(p) >= 0 || HitsStripButton(p) || (SplitStrip && DividerHitRect.Contains(p))))
                     {
                         m.Result = new IntPtr(NativeMethods.TABLET_DISABLE_PRESSANDHOLD | NativeMethods.TABLET_DISABLE_FLICKS);

@@ -105,6 +105,12 @@ namespace FluentChromeTabs
                 return;
             }
 
+            if (_pageDrawsStrip)
+            {
+                PaintPageStrip(g);
+                return;
+            }
+
             using (SolidBrush strip = new SolidBrush(_palette.Strip))
             {
                 g.FillRectangle(strip, 0, 0, ClientSize.Width, StripHeightPx);
